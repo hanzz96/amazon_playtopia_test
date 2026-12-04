@@ -28,11 +28,20 @@ export function normalizeName(raw) {
  */
 
 /**
+ * @typedef {'DEPOSIT' | 'WITHDRAW' | 'TRANSFER' | 'NEW_DEBT' | 'DEBT_PAYMENT'
+ *           | 'DEBT_REDUCED'} EntryType
+ * @typedef {{ type: EntryType, from: string | null, to: string | null, amount: number }} Entry
+ *   `from` and `to` are who pays and who receives (null means outside the system). For NEW_DEBT
+ *   and DEBT_REDUCED no money moves, and they are the debtor and the creditor.
+ */
+
+/**
  * In-memory wallet. Invariants kept after every operation:
  *  - balances are never negative;
  *  - two customers never owe each other at the same time;
  *  - a customer who owes money has a balance of zero;
- *  - the sum of all balances equals deposits minus withdrawals.
+ *  - the sum of all balances equals deposits minus withdrawals;
+ *  - replaying the ledger from the start gives every current balance and debt.
  */
 export class Wallet {
   /** @type {Map<string, number>} customer -> balance in whole dollars */
@@ -40,6 +49,9 @@ export class Wallet {
 
   /** @type {Map<string, Map<string, number>>} debtor -> (creditor -> amount); insertion order is FIFO */
   #debts = new Map();
+
+  /** @type {Entry[]} every transaction since the app started, oldest first */
+  #ledger = [];
 
   /** @type {string | null} */
   #current = null;
@@ -91,6 +103,7 @@ export class Wallet {
   deposit(amount) {
     const me = this.#requireSession();
     assertAmount(amount);
+    this.#record('DEPOSIT', null, me, amount);
     const payments = this.#credit(me, amount);
     return { ...this.snapshot(me), payments };
   }
@@ -108,6 +121,7 @@ export class Wallet {
       throw insufficientBalance(balance);
     }
     this.#balances.set(me, balance - amount);
+    this.#record('WITHDRAW', me, null, amount);
     return this.snapshot(me);
   }
 
@@ -136,15 +150,20 @@ export class Wallet {
     const netted = Math.min(theirDebt, remaining);
     if (netted > 0) {
       this.#reduceDebt(target, me, netted);
+      this.#record('DEBT_REDUCED', target, me, netted);
       remaining -= netted;
     }
 
     const sent = Math.min(this.#balances.get(me), remaining);
-    this.#balances.set(me, this.#balances.get(me) - sent);
-    remaining -= sent;
+    if (sent > 0) {
+      this.#balances.set(me, this.#balances.get(me) - sent);
+      this.#record('TRANSFER', me, target, sent);
+      remaining -= sent;
+    }
 
     if (remaining > 0) {
       this.#addDebt(me, target, remaining);
+      this.#record('NEW_DEBT', me, target, remaining);
     }
 
     // Deliver last so that a payment cascading back to the sender also settles the new debt.
@@ -153,6 +172,21 @@ export class Wallet {
     }
 
     return { ...this.snapshot(me), to: target, transferred: sent };
+  }
+
+  /**
+   * Every transaction involving the logged-in customer since the app started, oldest first.
+   * Rejected commands, login and logout are not transactions and are not listed.
+   * @returns {{ name: string, entries: Entry[] }}
+   */
+  history() {
+    const me = this.#requireSession();
+    const entries = this.#ledger.filter((entry) => entry.from === me || entry.to === me);
+    return { name: me, entries };
+  }
+
+  #record(type, from, to, amount) {
+    this.#ledger.push(Object.freeze({ type, from, to, amount }));
   }
 
   #requireSession() {
@@ -180,6 +214,7 @@ export class Wallet {
         if (owed === undefined) continue; // already settled by a cascaded payment
         const pay = Math.min(owed, remaining);
         this.#reduceDebt(name, creditor, pay);
+        this.#record('DEBT_PAYMENT', name, creditor, pay);
         remaining -= pay;
         payments.push({ to: creditor, amount: pay });
         this.#credit(creditor, pay);

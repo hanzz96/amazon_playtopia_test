@@ -15,6 +15,7 @@ test('each command is parsed, commands are case-insensitive, and blank lines are
     amount: 50,
   });
   assert.deepEqual(parseLine('logout'), { command: 'logout' });
+  assert.deepEqual(parseLine('History'), { command: 'history' });
 });
 
 test('wrong arguments and unknown commands are usage errors', () => {
@@ -27,6 +28,7 @@ test('wrong arguments and unknown commands are usage errors', () => {
     'transfer Emma': 'Usage: transfer [target] [amount]',
     'transfer Johan Andreas 7': 'Usage: transfer [target] [amount]',
     'logout now': 'Usage: logout',
+    'history all': 'Usage: history',
     dance: 'Unknown command: dance',
   };
   for (const [line, message] of Object.entries(cases)) {

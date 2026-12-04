@@ -227,4 +227,30 @@ test('after any sequence of operations the money adds up and nobody is negative'
     }
     assert.equal(total, depositedMinusWithdrawn, 'total balances equal deposits minus withdrawals');
   }
+
+  // Replaying each customer's history from the start must give their current balance and debts.
+  for (const name of names) {
+    const { entries } = as(wallet, name, () => wallet.history());
+    let balance = 0;
+    const owes = new Map();
+    for (const { type, from, to, amount } of entries) {
+      const movesMoney = type !== 'NEW_DEBT' && type !== 'DEBT_REDUCED';
+      if (movesMoney) {
+        if (to === name) balance += amount;
+        if (from === name) balance -= amount;
+      }
+      if (from === name && type.includes('DEBT')) {
+        const left = (owes.get(to) ?? 0) + (type === 'NEW_DEBT' ? amount : -amount);
+        if (left === 0) owes.delete(to);
+        else owes.set(to, left);
+      }
+    }
+    const snapshot = wallet.snapshot(name);
+    assert.equal(balance, snapshot.balance, `${name}: replayed balance`);
+    assert.deepEqual(
+      [...owes].map(([to, amount]) => ({ to, amount })),
+      snapshot.owes,
+      `${name}: replayed debts`,
+    );
+  }
 });

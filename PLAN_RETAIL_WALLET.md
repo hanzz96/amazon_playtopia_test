@@ -9,7 +9,7 @@
 
 CLI Node.js (JavaScript, ESM) yang mensimulasikan wallet retail.
 
-- **Command**: `login`, `deposit`, `withdraw`, `transfer`, `logout`.
+- **Command**: `login`, `deposit`, `withdraw`, `transfer`, `logout`, ditambah `history` (fitur tambahan, lihat bagian 10).
 - **Entry point**: `start.sh` executable di root. Script ini install dependency, build, lalu menjalankan CLI.
 - **State**: hanya in-memory. Setiap `start.sh` mulai dari kosong, tanpa customer.
 - **Hutang**: transfer yang melebihi balance menghasilkan hutang. Deposit dan transfer masuk melunasi hutang dulu. Transfer ke orang yang berhutang ke kita mengurangi hutangnya (netting) tanpa memindahkan uang.
@@ -95,20 +95,20 @@ Semua error dicetak di stdout sebagai satu baris, dan state tidak berubah. Input
 
 | Kode | Pesan | Kapan |
 |---|---|---|
-| `NOT_LOGGED_IN` | `Please login first` | `deposit`, `withdraw`, `transfer`, atau `logout` tanpa sesi |
+| `NOT_LOGGED_IN` | `Please login first` | `deposit`, `withdraw`, `transfer`, `logout`, atau `history` tanpa sesi |
 | `ALREADY_LOGGED_IN` | `Already logged in as X. Please logout first` | `login` saat sudah login |
 | `INVALID_NAME` | `Invalid name. Use a single word without spaces` | Penjaga di domain (parser sudah menolak lebih dulu) |
 | `INVALID_AMOUNT` | `Invalid amount. Use a positive whole number` | Desimal, nol, negatif, non-angka, atau lebih dari batas |
 | `INSUFFICIENT_BALANCE` | `Insufficient balance. Your balance is $X` | `withdraw` melebihi balance |
 | `CUSTOMER_NOT_FOUND` | `Customer X not found` | `transfer` ke nama yang belum pernah login |
 | `SELF_TRANSFER` | `You cannot transfer to yourself` | `transfer` ke diri sendiri |
-| (usage) | `Usage: login [name]`, `Usage: deposit [amount]`, `Usage: withdraw [amount]`, `Usage: transfer [target] [amount]`, `Usage: logout` | Jumlah argumen salah |
-| (usage) | `Unknown command: X. Available commands: login, deposit, withdraw, transfer, logout` | Command tidak dikenal |
+| (usage) | `Usage: login [name]`, `Usage: deposit [amount]`, `Usage: withdraw [amount]`, `Usage: transfer [target] [amount]`, `Usage: logout`, `Usage: history` | Jumlah argumen salah |
+| (usage) | `Unknown command: X. Available commands: login, deposit, withdraw, transfer, logout, history` | Command tidak dikenal |
 
 ### Batas dan non-goal
 
 - **Batas amount**: maksimal 10.000.000.000 per operasi. Lebih dari itu ditolak sebagai `INVALID_AMOUNT`.
-- **Non-goal**: persistensi data, password atau autentikasi, banyak sesi login bersamaan, riwayat transaksi, desimal dan mata uang lain.
+- **Non-goal**: persistensi data, password atau autentikasi, banyak sesi login bersamaan, desimal dan mata uang lain.
 - **Diketahui, sengaja tidak ditangani**: `EPIPE` jika stdout ditutup (misalnya `./start.sh | head`), dan total saldo yang secara teori bisa melewati `Number.MAX_SAFE_INTEGER` setelah sekitar 900.000 deposit di batas maksimum.
 
 ## 4. Pattern grounding
@@ -142,7 +142,7 @@ Fase 2 dan 3 dikerjakan dengan `tdd-workflow`: tes ditulis lebih dulu (RED), lal
 
 ### Fase 5: README
 - README wajib memuat lima hal: (1) versi runtime yang dibutuhkan, (2) instruksi setup dan menjalankan, (3) instruksi menjalankan tes, (4) keputusan dan asumsi utama beserta statusnya, (5) keterbatasan yang diketahui dan pekerjaan yang belum selesai. README hanya berisi kelima bagian itu, tanpa bagian lain (tanpa daftar command terpisah, contoh sesi, atau layout).
-- Portabilitas: `start.sh` memakai `#!/bin/sh` (tanpa bashism), `.gitattributes` memaksa LF, `npm start` sebagai jalan tanpa shell. Terverifikasi lokal di macOS dan Linux (Alpine, Node 22). Windows lulus di CI `.github/workflows/test.yml` (Node 20, 22, 24, dengan suite lama 72 tes; suite 17 tes belum dijalankan di CI), belum dicoba manual di mesin Windows.
+- Portabilitas: `start.sh` memakai `#!/bin/sh` (tanpa bashism), `.gitattributes` memaksa LF, `npm start` sebagai jalan tanpa shell. Terverifikasi lokal di macOS dan Linux (Alpine, Node 22). Windows lulus di CI `.github/workflows/test.yml` (Node 20, 22, 24, dengan suite lama 72 tes; run CI untuk suite 17 tes juga sukses; suite 21 tes dengan `history` belum dijalankan di CI), belum dicoba manual di mesin Windows.
 - Versi Node minimum ditetapkan 20, karena tes dijalankan dan lulus di Node 20, 22, 24, dan 26. Node 18 tidak tersedia untuk diuji.
 
 ## 6. File yang dibuat atau diubah
@@ -164,13 +164,13 @@ Fase 2 dan 3 dikerjakan dengan `tdd-workflow`: tes ditulis lebih dulu (RED), lal
 | Netting tidak mencetak `Transferred`, mudah terlewat | MEDIUM | Golden test sudah dihapus; kini hanya diverifikasi manual (lihat bagian 9) |
 | `start.sh` gagal karena npm atau jaringan | LOW | Tanpa dependency, jadi tidak ada yang diunduh |
 | Tanpa tipe statis, salah ketik nama field lolos sampai runtime | LOW | Tes menyeluruh, JSDoc pada fungsi domain, dan `/code-review` |
-| Cascade pelunasan (A→B→C) | LOW | Test khusus. Total hutang selalu berkurang sehingga pasti berhenti |
+| Cascade pelunasan (A→B→C) | HIGH | Total hutang selalu berkurang, tetapi rekursinya bisa terlalu dalam untuk siklus hutang 3 orang bernominal besar. **Bug terbuka**, lihat bagian 10 |
 
 ## 8. Kriteria selesai
 
 - [x] Semua fase selesai
-- [x] `npm test` lulus (17 dari 17)
-- [x] Coverage minimal 80% (sekitar 82% baris jika semua file `src` dihitung; `npm run test:coverage` menampilkan 98,9% karena hanya menghitung file yang dimuat tes)
+- [x] `npm test` lulus (21 dari 21)
+- [x] Coverage minimal 80% (sekitar 88% baris jika `repl.js` dan `index.js` dihitung tidak tercover; `npm run test:coverage` menampilkan 96,9% karena hanya menghitung file yang dimuat tes)
 - [x] `./start.sh` dijalankan dua kali: run kedua mulai dari kosong (diverifikasi manual, tidak ada tes otomatis)
 - [x] Output example session cocok dengan spec (diverifikasi manual, tidak ada tes otomatis)
 - [x] `/code-review` tanpa temuan CRITICAL atau HIGH (satu MEDIUM sudah diperbaiki, lihat bagian 9)
@@ -185,3 +185,35 @@ Fase 2 dan 3 dikerjakan dengan `tdd-workflow`: tes ditulis lebih dulu (RED), lal
 - **Skala tes**: suite diringkas dari 72 menjadi 17 tes yang hanya menjaga aturan bisnis (login, validasi amount, withdraw, transfer, hutang, FIFO, netting, invariant acak) dan parser command, supaya sesuai skala yang realistis dibuat manusia. Golden test (sesi contoh) dan e2e (`start.sh`) dari rencana awal dihapus atas permintaan, jadi format teks output dan "mulai dari kosong tiap run" kini hanya diverifikasi manual. Diuji dengan 6 mutasi sengaja pada kode inti: semuanya ketahuan (satu celah, `10.0` lolos sebagai angka bulat, ditutup dengan tes tambahan). Mutasi pada teks output dan pada state antar-run tidak ketahuan, sesuai konsekuensi penghapusan tadi.
 - **Perubahan setelah konfirmasi**: nama login jadi satu kata, desimal ditolak, uang dari sen ke dolar utuh, dan aturan "kata berisi angka saja ditolak" dihapus karena sudah tidak diperlukan.
 - **Penyimpangan dari `CLAUDE.md`**: tidak ada checkpoint commit RED dan GREEN terpisah (seluruh pekerjaan satu commit), dan laporan bukti TDD belum ditulis. Perubahan setelah konfirmasi tidak ditinjau ulang dengan `/code-review`.
+
+## 10. Fitur tambahan: `history`
+
+Tidak diminta spec. Mencatat semua transaksi sejak aplikasi dijalankan, dan menampilkan 10 transaksi terakhir customer yang sedang login, terbaru di atas. Di branch `feat/transaction-history`.
+
+### Keputusan (disetujui pengguna saat menyetujui plan)
+
+1. Hanya history customer yang login, baik sebagai pengirim maupun penerima.
+2. Yang dicatat: deposit, withdraw, transfer (keluar dan masuk), hutang baru, pembayaran hutang (termasuk yang berantai), dan potong hutang tanpa uang pindah.
+3. Command yang ditolak, `login`, dan `logout` tidak dicatat.
+4. Baris bernomor, tanpa tanggal, jam, atau saldo per baris.
+5. Diubah setelahnya atas permintaan: urut descending (terbaru di atas) dan hanya 10 terakhir. Nomor tetap posisi dari transaksi pertama customer, jadi nomor 1 selalu yang paling lama. Pembatasan hanya di `cli/format.js`; ledger tetap menyimpan semuanya. Dikerjakan dengan TDD, dicek sendiri, tidak lewat review agent lagi.
+
+### Implementasi
+
+- `domain/wallet.js`: satu ledger privat `#ledger` berisi `{ type, from, to, amount }` yang dibekukan (`Object.freeze`), dicatat tepat saat uang atau hutang berubah. `history()` mengembalikan salinan daftar yang disaring untuk customer yang login.
+- `cli/parser.js`, `cli/execute.js`, `cli/format.js`: command `history` tanpa argumen. Kalimat menyesuaikan sisi pengirim atau penerima; daftar kosong menampilkan `No transactions yet`.
+
+### Verifikasi
+
+- TDD: 7 tes gagal sebelum implementasi (RED), lalu 21 dari 21 lulus (GREEN). 4 tes baru di `tests/history.test.js`; tes invariant acak diperluas supaya history yang diputar ulang harus sama dengan saldo dan hutang saat ini.
+- 6 mutasi sengaja (pembayaran tidak dicatat, arah potong hutang terbalik, history menampilkan semua orang, withdraw ditolak ikut tercatat, urutan cascade salah, kalimat pembayaran terbalik): semuanya ketahuan.
+- Output example session di spec tetap identik (diverifikasi manual), dan run kedua mulai dengan history kosong.
+- Tidak ada checkpoint commit RED dan GREEN terpisah, karena commit hanya dibuat bila diminta.
+
+### Review
+
+`/code-review` dengan agent `code-reviewer` (konteks baru): tidak ada temuan CRITICAL atau HIGH pada perubahan ini. Temuan 2 MEDIUM dan 1 LOW semuanya celah tes (urutan netting lalu kirim, urutan cascade yang kembali ke pengirim, history tidak bisa diubah dari luar, kode error pada command yang ditolak). Sudah ditambahkan ke tes yang ada, jadi jumlahnya tetap 21.
+
+### Bug terbuka (sudah ada sebelum fitur ini)
+
+Siklus hutang tiga orang membuat aplikasi crash. Reproduksi: A, B, C terdaftar dengan balance $0; A `transfer B 2000`, B `transfer C 2000`, C `transfer A 2000`; lalu A `deposit 1`. Hasilnya `RangeError: Maximum call stack size exceeded`, karena $1 berputar dan menambah satu level rekursi di setiap lompatan (`#credit` di `wallet.js`). Terkonfirmasi di commit sebelum fitur ini. Hutang $1.000 masih lolos, $2.000 crash. Belum diperbaiki.

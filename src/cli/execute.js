@@ -2,6 +2,7 @@ import { WalletError } from '../domain/errors.js';
 import {
   formatDeposit,
   formatError,
+  formatHistory,
   formatLogin,
   formatLogout,
   formatStatus,
@@ -34,6 +35,8 @@ export function executeLine(wallet, line) {
         return formatTransfer(wallet.transfer(parsed.target, parsed.amount));
       case 'logout':
         return formatLogout(wallet.logout());
+      case 'history':
+        return formatHistory(wallet.history());
       default:
         throw new Error(`Unhandled command: ${parsed.command}`);
     }

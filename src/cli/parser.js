@@ -8,7 +8,7 @@ export class UsageError extends Error {
   }
 }
 
-const COMMANDS = ['login', 'deposit', 'withdraw', 'transfer', 'logout'];
+const COMMANDS = ['login', 'deposit', 'withdraw', 'transfer', 'logout', 'history'];
 
 /**
  * Parses one input line.
@@ -19,7 +19,7 @@ const COMMANDS = ['login', 'deposit', 'withdraw', 'transfer', 'logout'];
  * @returns {null | { command: 'login', name: string }
  *   | { command: 'deposit' | 'withdraw', amount: number }
  *   | { command: 'transfer', target: string, amount: number }
- *   | { command: 'logout' }}
+ *   | { command: 'logout' | 'history' }}
  */
 export function parseLine(line) {
   const tokens = line.trim().split(/\s+/).filter(Boolean);
@@ -45,7 +45,8 @@ export function parseLine(line) {
       return { command, target: args[0], amount: parseAmount(args[1]) };
 
     case 'logout':
-      if (args.length !== 0) throw new UsageError('Usage: logout');
+    case 'history':
+      if (args.length !== 0) throw new UsageError(`Usage: ${command}`);
       return { command };
 
     default:
